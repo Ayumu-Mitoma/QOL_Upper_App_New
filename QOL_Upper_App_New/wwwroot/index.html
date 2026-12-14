@@ -18,11 +18,16 @@
 
 <body>
     <div id="app">
-        <svg class="loading-progress">
-            <circle r="40%" cx="50%" cy="50%" />
-            <circle r="40%" cx="50%" cy="50%" />
-        </svg>
-        <div class="loading-progress-text"></div>
+        <div class="custom-loader-container">
+            <div class="loader-logo-wrapper">
+                <div class="loader-ring"></div>
+                <img src="icon-192.png" alt="Loading" class="loader-logo" />
+            </div>
+            <div class="loader-text">Loading...</div>
+            <div class="loader-progress-bar">
+                <div class="loader-progress-fill"></div>
+            </div>
+        </div>
     </div>
 
     <div id="blazor-error-ui">

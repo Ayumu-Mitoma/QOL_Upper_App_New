@@ -77,3 +77,92 @@ html, body {
         right: 0.75rem;
         top: 0.5rem;
     }
+
+.custom-loader-container {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background-color: #ffffff;
+    z-index: 9999;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.loader-logo-wrapper {
+    position: relative;
+    width: 120px;
+    height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 24px;
+}
+
+/* ロゴの周りを回転する4色リング */
+.loader-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 4px solid transparent;
+    border-top-color: #ef4444; /* 赤 */
+    border-right-color: #10b981; /* 緑 */
+    border-bottom-color: #f59e0b; /* 黄 */
+    border-left-color: #3b82f6; /* 青 */
+    animation: spin-ring 1.4s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+/* 中央のアイコン（軽く呼吸するように拡縮） */
+.loader-logo {
+    width: 76px;
+    height: 76px;
+    border-radius: 18px;
+    object-fit: contain;
+    animation: pulse-logo 2s ease-in-out infinite;
+}
+
+.loader-text {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: #475569;
+    margin-bottom: 12px;
+}
+
+/* Blazorの読み込み率と連動するプログレスバー */
+.loader-progress-bar {
+    width: 180px;
+    height: 4px;
+    background-color: #f1f5f9;
+    border-radius: 9999px;
+    overflow: hidden;
+}
+
+.loader-progress-fill {
+    height: 100%;
+    width: var(--blazor-load-percentage, 0%);
+    background: linear-gradient(90deg, #ef4444, #3b82f6, #10b981, #f59e0b);
+    border-radius: 9999px;
+    transition: width 0.2s ease-out;
+}
+
+@keyframes spin-ring {
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes pulse-logo {
+    0%, 100% {
+        transform: scale(0.96);
+    }
+
+    50% {
+        transform: scale(1.03);
+    }
+}
