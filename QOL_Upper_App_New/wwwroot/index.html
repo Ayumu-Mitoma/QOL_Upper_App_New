@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QOL_Upper_App_New</title>
+    <base href="/" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="css/app.css" />
+    <link href="QOL_Upper_App_New.styles.css" rel="stylesheet" />
+    <link href="manifest.webmanifest" rel="manifest" />
+    <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+    <script type="importmap"></script>
+</head>
+
+<body>
+    <div id="app">
+        <svg class="loading-progress">
+            <circle r="40%" cx="50%" cy="50%" />
+            <circle r="40%" cx="50%" cy="50%" />
+        </svg>
+        <div class="loading-progress-text"></div>
+    </div>
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">🗙</span>
+    </div>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script>
+            window.memoEditor = {
+                insertMarkdown: function (elementId, prefix, suffix, placeholder) {
+                    const el = document.getElementById(elementId);
+                    if (!el) return null;
+
+                    const start = el.selectionStart ?? el.value.length;
+                    const end = el.selectionEnd ?? el.value.length;
+                    const selectedText = el.value.substring(start, end);
+                    const targetText = selectedText.length > 0 ? selectedText : placeholder;
+
+                    const inserted = prefix + targetText + suffix;
+                    const nextValue = el.value.substring(0, start) + inserted + el.value.substring(end);
+
+                    el.value = nextValue;
+                    el.focus();
+
+                    // 挿入したテキスト部分を選択状態にする
+                    const selectStart = start + prefix.length;
+                    const selectEnd = selectStart + targetText.length;
+                    el.setSelectionRange(selectStart, selectEnd);
+
+                    return nextValue;
+                }
+            };
+    </script>
+    <script>navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' });</script>
+</body>
+
+</html>

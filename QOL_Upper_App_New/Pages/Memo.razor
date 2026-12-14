@@ -1,0 +1,90 @@
+﻿@page "/memo"
+@using QOL_Upper_App_New.Models
+@using QOL_Upper_App_New.Services
+@using QOL_Upper_App_New.Components.Memo
+@inject MemoClientService MemoService
+
+<div class="memo-root">
+    @if (_isLoading)
+    {
+        <div class="memo-loading">読み込み中...</div>
+    }
+    else
+    {
+        <div class="memo-pc-wrapper">
+            <MemoPcView Topics="_topics"
+                        SelectedTopic="_selectedTopic"
+                        Notes="_notes"
+                        Tasks="_tasks"
+                        OnSelectTopic="SelectTopicAsync"
+                        OnBackToTopics="ClearSelectedTopic"
+                        OnTopicsChanged="LoadTopicsAsync"
+                        OnNotesChanged="ReloadCurrentTopicDataAsync"
+                        OnTasksChanged="ReloadTasksOnlyAsync" />
+        </div>
+
+        <div class="memo-mobile-wrapper">
+            <MemoMobileView Topics="_topics"
+                            SelectedTopic="_selectedTopic"
+                            Notes="_notes"
+                            Tasks="_tasks"
+                            OnSelectTopic="SelectTopicAsync"
+                            OnBackToTopics="ClearSelectedTopic"
+                            OnTopicsChanged="LoadTopicsAsync"
+                            OnNotesChanged="ReloadCurrentTopicDataAsync"
+                            OnTasksChanged="ReloadTasksOnlyAsync" />
+        </div>
+    }
+</div>
+
+@code {
+    private bool _isLoading = true;
+    private List<MemoTopic> _topics = new();
+    private MemoTopic? _selectedTopic;
+    private List<MemoNote> _notes = new();
+    private List<MemoTask> _tasks = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTopicsAsync();
+        _isLoading = false;
+    }
+
+    private async Task LoadTopicsAsync()
+    {
+        _topics = await MemoService.GetTopicsAsync();
+        if (_selectedTopic != null)
+        {
+            _selectedTopic = _topics.FirstOrDefault(t => t.Id == _selectedTopic.Id);
+        }
+    }
+
+    private async Task SelectTopicAsync(MemoTopic topic)
+    {
+        _selectedTopic = topic;
+        await ReloadCurrentTopicDataAsync();
+    }
+
+    private void ClearSelectedTopic()
+    {
+        _selectedTopic = null;
+        _notes.Clear();
+        _tasks.Clear();
+    }
+
+    private async Task ReloadCurrentTopicDataAsync()
+    {
+        if (_selectedTopic == null) return;
+        var notesTask = MemoService.GetNotesAsync(_selectedTopic.Id);
+        var tasksTask = MemoService.GetTasksAsync(_selectedTopic.Id);
+        await Task.WhenAll(notesTask, tasksTask);
+        _notes = await notesTask;
+        _tasks = await tasksTask;
+    }
+
+    private async Task ReloadTasksOnlyAsync()
+    {
+        if (_selectedTopic == null) return;
+        _tasks = await MemoService.GetTasksAsync(_selectedTopic.Id);
+    }
+}

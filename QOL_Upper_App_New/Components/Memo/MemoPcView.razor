@@ -1,0 +1,1293 @@
+﻿@using Markdig
+@using Microsoft.AspNetCore.Components.Routing
+@using QOL_Upper_App_New.Models
+@using QOL_Upper_App_New.Services
+@inject MemoClientService MemoService
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject HttpClient Http
+
+<NavigationLock ConfirmExternalNavigation="@HasUnsavedChanges"
+                OnBeforeInternalNavigation="HandleBeforeInternalNavigation" />
+
+<div class="pc-memo-layout">
+    <!-- ==========================================
+         1. 左サイドバー（1枠オーバーレイ切替）
+    ========================================== -->
+    <aside class="pc-sidebar">
+        @if (SelectedTopic == null)
+        {
+            <!-- 初期状態：トピック一覧 -->
+            <div class="sidebar-header">
+                <span class="sidebar-title">トピック一覧</span>
+                <button class="btn-icon" title="トピック追加" @onclick="OpenNewTopicModal">＋</button>
+            </div>
+            <div class="sidebar-body">
+                @if (Topics.Count == 0)
+                {
+                    <div class="empty-hint">「＋」からトピックを作成</div>
+                }
+                else
+                {
+                    @for (int i = 0; i < Topics.Count; i++)
+                    {
+                        var idx = i;
+                        var topic = Topics[idx];
+                        <div class="topic-item" @onclick="() => HandleSelectTopic(topic)">
+                            <span class="topic-name">@topic.Title</span>
+                            <div class="topic-actions" @onclick:stopPropagation="true">
+                                <button class="btn-mini" disabled="@(idx == 0)" @onclick="() => MoveTopicAsync(idx, -1)" title="上へ">↑</button>
+                                <button class="btn-mini" disabled="@(idx == Topics.Count - 1)" @onclick="() => MoveTopicAsync(idx, 1)" title="下へ">↓</button>
+                                <button class="btn-mini" @onclick="() => OpenEditTopicModal(topic)" title="設定">⚙</button>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        }
+        else
+        {
+            <!-- トピック選択後：上から被さる見出し一覧 -->
+            <div class="sidebar-overlay">
+                <div class="sidebar-header">
+                    <button class="btn-back" @onclick="RequestBackToTopics">← 戻る</button>
+                    <span class="sidebar-title text-truncate" title="@SelectedTopic.Title">@SelectedTopic.Title</span>
+                    <button class="btn-mini" @onclick="() => OpenEditTopicModal(SelectedTopic)" title="トピック設定">⚙</button>
+                </div>
+
+                <div class="sidebar-body">
+                    <!-- 1行だけのタスク一覧エントリ -->
+                    <div class="sidebar-task-link @(_rightTab == "tasks" ? "active" : "")"
+                         @onclick='() => _rightTab = "tasks"'>
+                        <span>タスク一覧</span>
+                        <span class="badge">@Tasks.Count(t => !t.IsCompleted) / @Tasks.Count</span>
+                    </div>
+
+                    <!-- 自作メモ一覧 -->
+                    <div class="sidebar-section-header">
+                        <span>自作メモ (@UserNotes.Count)</span>
+                        <button class="btn-icon-sm" title="新規メモ作成" @onclick="RequestCreateNewNote">＋</button>
+                    </div>
+                    @if (UserNotes.Count == 0)
+                    {
+                        <div class="empty-hint-sm">メモがありません</div>
+                    }
+                    else
+                    {
+                        @foreach (var note in UserNotes)
+                        {
+                            <div class="note-item @(_leftNote?.Id == note.Id ? "active" : "")"
+                                 draggable="true"
+                                 @ondragstart="() => HandleDragStart(note)"
+                                 @onclick="() => RequestOpenLeftNote(note)"
+                                 title="クリックで左に開く / 右エディタへD&Dでサブ表示">
+                                <div class="note-item-title">@note.Title</div>
+                                <div class="note-item-date">@note.CreatedAt.ToLocalTime().ToString("MM/dd HH:mm")</div>
+                            </div>
+                        }
+                    }
+
+                    <!-- AIまとめメモ一覧（最新が上） -->
+                    <div class="sidebar-section-header mt-2">
+                        <span>AIまとめメモ (@AiNotes.Count)</span>
+                    </div>
+                    @if (AiNotes.Count == 0)
+                    {
+                        <div class="empty-hint-sm">まだAIまとめがありません</div>
+                    }
+                    else
+                    {
+                        @foreach (var note in AiNotes)
+                        {
+                            <div class="note-item ai-note @(_leftNote?.Id == note.Id ? "active" : "")"
+                                 draggable="true"
+                                 @ondragstart="() => HandleDragStart(note)"
+                                 @onclick="() => RequestOpenLeftNote(note)"
+                                 title="クリックで左に開く（右が自動でプレビューになります） / D&Dでサブ表示">
+                                <div class="note-item-title">@note.Title</div>
+                                <div class="note-item-date">@note.CreatedAt.ToLocalTime().ToString("MM/dd HH:mm")</div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        }
+    </aside>
+
+    <!-- ==========================================
+         2. メインエリア（横並び2エディタ）
+    ========================================== -->
+    <main class="pc-main-area">
+        @if (SelectedTopic == null)
+        {
+            <div class="editor-placeholder-full">
+                左のサイドバーからトピックを選択してください
+            </div>
+        }
+        else
+        {
+            <!-- エディタ左：メインメモ執筆 -->
+            <section class="editor-pane editor-left">
+                @if (_leftNote == null)
+                {
+                    <div class="editor-placeholder">
+                        <p>左の一覧からメモを選択するか、新規作成してください</p>
+                        <button class="btn-primary" @onclick="RequestCreateNewNote">＋ 新規メモ作成</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="editor-header">
+                        <input class="note-title-input"
+                               @bind="_leftNote.Title"
+                               @bind:event="oninput"
+                               placeholder="メモのタイトル..." />
+                        <div class="editor-actions">
+                            <button class="btn-save" disabled="@_isSavingLeft" @onclick="SaveLeftNoteAsync">
+                                @(_isSavingLeft ? "保存中..." : "保存")
+                            </button>
+                            @if (_leftNote.Id != Guid.Empty)
+                            {
+                                <button class="btn-danger" @onclick="RequestDeleteLeftNote">削除</button>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Markdown入力補助ツールバー -->
+                    <div class="md-toolbar">
+                        <button type="button" @onclick='() => InsertMd("# ", "", "大見出し")'>H1</button>
+                        <button type="button" @onclick='() => InsertMd("## ", "", "中見出し")'>H2</button>
+                        <button type="button" @onclick='() => InsertMd("### ", "", "小見出し")'>H3</button>
+                        <span class="toolbar-sep">|</span>
+                        <button type="button" @onclick='() => InsertMd("**", "**", "太字")'><b>B</b></button>
+                        <button type="button" @onclick='() => InsertMd("- ", "", "リスト")'>・箇条書き</button>
+                        <button type="button" @onclick='() => InsertMd("- [ ] ", "", "タスク")'>☑ チェック</button>
+                        <button type="button" @onclick='() => InsertMd("> ", "", "引用")'>” 引用</button>
+                        <button type="button" @onclick='() => InsertMd("```\n", "\n```", "コード")'>コード</button>
+                    </div>
+
+                    <textarea id="left-note-textarea"
+                              class="note-textarea"
+                              @bind="_leftNote.Content"
+                              @bind:event="oninput"
+                              placeholder="ここにMarkdown形式でメモを入力..."></textarea>
+                }
+            </section>
+
+            <!-- エディタ右：マルチエディタ（プレビュー / AI / タスク一覧 / サブメモ） -->
+            <section class="editor-pane editor-right"
+                     @ondragover:preventDefault="true"
+                     @ondrop="HandleDropToRight">
+                <!-- タブヘッダー -->
+                <div class="right-tabs">
+                    <button class="right-tab @(_rightTab == "preview" ? "active" : "")"
+                            @onclick='() => _rightTab = "preview"'>
+                        プレビュー
+                    </button>
+                    <button class="right-tab @(_rightTab == "ai" ? "active" : "")"
+                            @onclick='() => _rightTab = "ai"'>
+                        AI
+                    </button>
+                    <button class="right-tab @(_rightTab == "tasks" ? "active" : "")"
+                            @onclick='() => _rightTab = "tasks"'>
+                        タスク一覧
+                    </button>
+                    <button class="right-tab right-tab-sub @(_rightTab == "sub" ? "active" : "")"
+                            @onclick='() => _rightTab = "sub"'
+                            title="@(_rightNote != null ? $"サブメモ ({_rightNote.Title})" : "サブメモ")">
+                        サブメモ@(_rightNote != null ? $" ({_rightNote.Title})" : "")
+                    </button>
+                </div>
+
+                <div class="right-tab-content">
+                    @if (_rightTab == "preview")
+                    {
+                        <!-- 1. Markdownプレビュー（閲覧専用） -->
+                        @if (_leftNote == null)
+                        {
+                            <div class="editor-placeholder">左エディタでメモを開くとここにプレビュー表示されます</div>
+                        }
+                        else
+                        {
+                            <div class="md-preview-box">
+                                <h1 class="preview-title">@_leftNote.Title</h1>
+                                <div class="markdown-body">
+                                    @((MarkupString)RenderMarkdown(_leftNote.Content))
+                                </div>
+                            </div>
+                        }
+                    }
+                    else if (_rightTab == "ai")
+                    {
+                        <!-- 2. AI機能（まとめ / 相談チャット） -->
+                        <div class="ai-container">
+                            <div class="ai-subtabs">
+                                <button class="ai-subtab @(_aiMode == "summarize" ? "active" : "")"
+                                        @onclick='() => _aiMode = "summarize"'>
+                                    メモまとめ＆タスク抽出
+                                </button>
+                                <button class="ai-subtab @(_aiMode == "chat" ? "active" : "")"
+                                        @onclick='() => _aiMode = "chat"'>
+                                    まとめベース相談
+                                </button>
+                            </div>
+
+                            @if (_aiMode == "summarize")
+                            {
+                                <!-- AIモード①：シンプル要約＆タスク抽出 -->
+                                <div class="ai-summarize-wrapper">
+                                    <!-- 下部エリア：設定フォーム OR 生成結果プレビュー（覆い被さり表示） -->
+                                    <div class="ai-bottom-stage">
+                                        <div class="ai-label">
+                                            <span>1. 要約対象のメモを選択</span>
+                                            <button class="btn-link" @onclick="ToggleSelectAllNotes">全選択/解除</button>
+                                        </div>
+                                        <div class="note-check-list">
+                                            @foreach (var n in UserNotes)
+                                            {
+                                                <label class="check-row">
+                                                    <input type="checkbox"
+                                                           checked="@_selectedSummarizeNoteIds.Contains(n.Id)"
+                                                           @onchange="e => ToggleSummarizeNote(n.Id, (bool)(e.Value ?? false))" />
+                                                    <span>@n.Title</span>
+                                                </label>
+                                            }
+                                        </div>
+                                        <div class="ai-scroll-area">
+                                            <div class="ai-block">
+                                                <label class="check-row">
+                                                    <input type="checkbox" @bind="_includeExistingSummary" />
+                                                    <span>直近のAIまとめ内容を引き継いで統合する</span>
+                                                </label>
+                                            </div>
+
+                                            <div class="ai-block">
+                                                <div class="ai-label">2. 出力セクション（ぽち押しで選択）</div>
+                                                <div class="section-chip-group">
+                                                    @foreach (var sec in _availableSections)
+                                                    {
+                                                        var isSelected = _selectedSections.Contains(sec);
+                                                        <button type="button"
+                                                                class="section-chip @(isSelected ? "selected" : "")"
+                                                                @onclick="() => ToggleSection(sec)">
+                                                            @(isSelected ? "✓ " : "")@sec
+                                                        </button>
+                                                    }
+                                                </div>
+                                            </div>
+
+                                            <div class="ai-block">
+                                                <div class="ai-label">3. 今回限りの追加指示（任意）</div>
+                                                <input class="form-input" @bind="_extraPrompt" placeholder="例：技術的なリスクを中心に整理して" />
+                                            </div>
+
+                                            <button class="btn-primary w-100" disabled="@_isAiRunning" @onclick="RunSummarizeAsync">
+                                                @(_isAiRunning ? "AIが要約とタスクを抽出中..." : "AIまとめを実行")
+                                            </button>
+
+                                            @if (!string.IsNullOrEmpty(_aiError))
+                                            {
+                                                <div class="alert-error">@_aiError</div>
+                                            }
+                                        </div>
+
+                                        @if (_summarizeResult != null)
+                                        {
+                                            <div class="summary-overlay-panel">
+                                                <div class="summary-overlay-header">
+                                                    <span class="summary-overlay-title">生成結果プレビュー（編集可）</span>
+                                                    <button type="button" class="btn-secondary btn-xs" @onclick="() => _summarizeResult = null">
+                                                        ← 条件に戻る
+                                                    </button>
+                                                </div>
+
+                                                <div class="summary-overlay-body">
+                                                    <input class="form-input mb-2" @bind="_summarySaveTitle" placeholder="まとめメモのタイトル" />
+                                                    <textarea class="form-textarea-sm summary-md-editor" rows="10" @bind="_summarizeResult.SummaryMarkdown"></textarea>
+
+                                                    @if (_summarizeResult.Tasks.Count > 0)
+                                                    {
+                                                        <div class="ai-label mt-2">新規タスク候補（既存と重複するタスクは除外済み）</div>
+                                                        @foreach (var t in _summarizeResult.Tasks)
+                                                        {
+                                                            <div class="extracted-task-row">
+                                                                <input type="checkbox" @bind="t.IsSelected" />
+                                                                <input class="form-input-sm" @bind="t.Title" />
+                                                                <span class="due-badge">@(t.DueDate ?? "期限なし")</span>
+                                                            </div>
+                                                        }
+                                                    }
+                                                </div>
+
+                                                <div class="summary-overlay-footer">
+                                                    <button class="btn-save w-100" @onclick="SaveSummaryAndTasksAsync">
+                                                        この内容でまとめメモ＆タスクを保存
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <!-- AIモード②：まとめベース相談チャット -->
+                                @if (LatestAiSummary == null)
+                                {
+                                    <div class="editor-placeholder">
+                                        <p>相談チャットを利用するには、先に「メモまとめ」を1件以上作成してください。</p>
+                                        <button class="btn-primary" @onclick='() => _aiMode = "summarize"'>メモまとめへ移動</button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="chat-context-bar">
+                                        <div class="fixed-summary-tag">固定前提：@LatestAiSummary.Title</div>
+                                        <div class="pickup-area">
+                                            <span class="pickup-label">追加参照メモ：</span>
+                                            @foreach (var n in UserNotes)
+                                            {
+                                                var isPicked = _pickedChatNoteIds.Contains(n.Id);
+                                                <button class="pickup-chip @(isPicked ? "picked" : "")"
+                                                        @onclick="() => TogglePickupNote(n.Id)">
+                                                    @(isPicked ? "✓ " : "＋ ")@n.Title
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="chat-messages">
+                                        @if (_chatMessages.Count == 0)
+                                        {
+                                            <div class="empty-hint">最新のAIまとめを前提に何でも相談してください</div>
+                                        }
+                                        @foreach (var msg in _chatMessages)
+                                        {
+                                            <div class="chat-bubble @(msg.Role == "user" ? "user" : "model")">
+                                                @if (msg.Role == "user")
+                                                {
+                                                    <div style="white-space: pre-wrap;">@msg.Content</div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="markdown-body">@((MarkupString)RenderMarkdown(msg.Content))</div>
+                                                    <div class="chat-bubble-actions">
+                                                        <button type="button"
+                                                                class="btn-save-chat-note"
+                                                                @onclick="() => OpenSaveChatReplyModal(msg.Content)">
+                                                            AIまとめメモに保存
+                                                        </button>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                        @if (_isAiRunning)
+                                        {
+                                            <div class="chat-bubble model">考え中...</div>
+                                        }
+                                    </div>
+
+                                    @if (!string.IsNullOrEmpty(_aiError))
+                                    {
+                                        <div class="alert-error">@_aiError</div>
+                                    }
+
+                                    <div class="chat-input-bar">
+                                        <textarea class="chat-input"
+                                                  rows="2"
+                                                  @bind="_chatInput"
+                                                  @bind:event="oninput"
+                                                  @onkeydown="HandleChatKeyDownAsync"
+                                                  placeholder="相談内容を入力... (Ctrl+Enterで送信)"></textarea>
+                                        <button class="btn-primary" disabled="@_isAiRunning" @onclick="SendChatAsync">送信</button>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    }
+                    else if (_rightTab == "tasks")
+                    {
+                        <!-- 3. タスク一覧（チェックボックスで横線） -->
+                        <div class="tasks-container">
+                            <div class="task-add-bar">
+                                <input class="form-input" @bind="_newTaskTitle" placeholder="新しいタスク名..." />
+                                <input type="date" class="form-input-date" @bind="_newTaskDueDate" />
+                                <button class="btn-primary" @onclick="AddManualTaskAsync">追加</button>
+                            </div>
+
+                            <div class="task-list">
+                                @if (Tasks.Count == 0)
+                                {
+                                    <div class="empty-hint">このトピックのタスクはありません</div>
+                                }
+                                @foreach (var task in Tasks)
+                                {
+                                    <div class="task-row @(task.IsCompleted ? "completed" : "")">
+                                        <input type="checkbox"
+                                               checked="@task.IsCompleted"
+                                               @onchange="e => ToggleTaskCompletedAsync(task, (bool)(e.Value ?? false))" />
+                                        <div class="task-info">
+                                            <div class="task-title">@task.Title</div>
+                                            @if (!string.IsNullOrWhiteSpace(task.Detail))
+                                            {
+                                                <div class="task-detail">@task.Detail</div>
+                                            }
+                                            <div class="task-meta">
+                                                <span>登録: @task.RegisteredDate.ToLocalTime().ToString("yyyy/MM/dd")</span>
+                                                @if (task.DueDate.HasValue)
+                                                {
+                                                    <span> / 期日: @task.DueDate.Value.ToString("yyyy/MM/dd")</span>
+                                                }
+                                            </div>
+                                        </div>
+                                        <button class="btn-mini-danger" @onclick="() => DeleteTaskAsync(task.Id)">✕</button>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                    else if (_rightTab == "sub")
+                    {
+                        <!-- 4. サブメモエディタ（D&Dで開く） -->
+                        @if (_rightNote == null)
+                        {
+                            <div class="editor-placeholder">
+                                左サイドバーのメモをここにドラッグ＆ドロップすると、2つ目のメモとして開けます
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="editor-header">
+                                <input class="note-title-input" @bind="_rightNote.Title" />
+                                <div class="editor-actions">
+                                    <button class="btn-save" @onclick="SaveRightNoteAsync">保存</button>
+                                    <button class="btn-mini" @onclick="() => _rightNote = null">閉じる</button>
+                                </div>
+                            </div>
+                            <textarea class="note-textarea" @bind="_rightNote.Content"></textarea>
+                        }
+                    }
+                </div>
+            </section>
+        }
+    </main>
+</div>
+
+<!-- 1. 新規メモタイトル入力モーダル -->
+@if (_showNewNoteModal)
+{
+    <div class="modal-backdrop" @onclick="CloseNewNoteModal">
+        <div class="modal-card confirm-card" @onclick:stopPropagation="true">
+            <h4>新規メモ作成</h4>
+            <label class="modal-label">メモのタイトル <span class="required-badge">*必須</span></label>
+            <input class="form-input @(string.IsNullOrEmpty(_newNoteTitleError) ? "mb-3" : "input-error")"
+                   @bind="_newNoteDraftTitle"
+                   @bind:event="oninput"
+                   @onkeydown="HandleNewNoteTitleKeyDown"
+                   placeholder="例：設計メモ、学習ログ" />
+            @if (!string.IsNullOrEmpty(_newNoteTitleError))
+            {
+                <div class="field-error-text mb-3">@_newNoteTitleError</div>
+            }
+            <div class="modal-footer">
+                <div class="spacer"></div>
+                <button class="btn-secondary" @onclick="CloseNewNoteModal">キャンセル</button>
+                <button class="btn-primary" @onclick="ConfirmCreateNewNote">作成開始</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- 2. メモ・まとめメモ削除確認モーダル -->
+@if (_showDeleteNoteConfirm && _leftNote != null)
+{
+    <div class="modal-backdrop confirm-backdrop" @onclick="CancelDeleteNote">
+        <div class="modal-card confirm-card" @onclick:stopPropagation="true">
+            <h4>@(_leftNote.IsAiSummary ? "AIまとめメモの削除" : "メモの削除")</h4>
+            <p class="confirm-text">
+                「<strong>@_leftNote.Title</strong>」を本当に削除しますか？<br />
+                <span class="confirm-sub">※削除したメモは元に戻せません。</span>
+            </p>
+            <div class="modal-footer">
+                <div class="spacer"></div>
+                <button class="btn-secondary" @onclick="CancelDeleteNote">キャンセル</button>
+                <button class="btn-danger" @onclick="ConfirmDeleteLeftNoteAsync">削除する</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- 3. 未保存確認モーダル -->
+@if (_showUnsavedConfirmModal)
+{
+    <div class="modal-backdrop confirm-backdrop" @onclick="CancelUnsavedAction">
+        <div class="modal-card confirm-card" @onclick:stopPropagation="true">
+            <h4>未保存の変更があります</h4>
+            <p class="confirm-text">
+                編集中のメモ「<strong>@(_leftNote?.Title ?? "無題")</strong>」は保存されていません。<br />
+                移動する前に保存しますか？
+            </p>
+            <div class="modal-footer">
+                <button class="btn-secondary" @onclick="CancelUnsavedAction">キャンセル</button>
+                <div class="spacer"></div>
+                <button class="btn-danger" @onclick="DiscardAndProceedAsync">破棄して移動</button>
+                <button class="btn-primary" @onclick="SaveAndProceedAsync">保存して移動</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- 4. チャット返答をAIまとめメモとして保存モーダル -->
+@if (_showSaveChatReplyModal)
+{
+    <div class="modal-backdrop" @onclick="CloseSaveChatReplyModal">
+        <div class="modal-card confirm-card" @onclick:stopPropagation="true">
+            <h4>AIまとめメモとして保存</h4>
+            <label class="modal-label">保存タイトル <span class="required-badge">*必須</span></label>
+            <input class="form-input mb-3" @bind="_chatReplySaveTitle" placeholder="タイトルを入力..." />
+            <div class="modal-footer">
+                <div class="spacer"></div>
+                <button class="btn-secondary" @onclick="CloseSaveChatReplyModal">キャンセル</button>
+                <button class="btn-primary" @onclick="ConfirmSaveChatReplyAsync">保存する</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- 5. トピック作成・編集モーダル -->
+@if (_showTopicModal && _editingTopic != null)
+{
+    <div class="modal-backdrop" @onclick="CloseTopicModal">
+        <div class="modal-card" @onclick:stopPropagation="true">
+            <h3>@(_editingTopic.Id == Guid.Empty ? "新規トピック作成" : "トピック設定編集")</h3>
+
+            <label class="modal-label">トピック名 <span class="required-badge">*必須</span></label>
+            <input class="form-input @(string.IsNullOrEmpty(_topicModalError) ? "mb-2" : "input-error")"
+                   @bind="_editingTopic.Title"
+                   placeholder="例：資格勉強、アプリ開発" />
+            @if (!string.IsNullOrEmpty(_topicModalError))
+            {
+                <div class="field-error-text mb-2">@_topicModalError</div>
+            }
+
+            <label class="modal-label">AIへの基本カスタム指示（任意）</label>
+            <textarea class="form-textarea-sm mb-2" rows="3" @bind="_editingTopic.CustomInstruction"
+                      placeholder="例：結論ファーストで箇条書きを使って整理してください"></textarea>
+
+            <label class="modal-label">デフォルト出力セクション（ぽち押しで選択）</label>
+            <div class="section-chip-group mb-3">
+                @foreach (var sec in _availableSections)
+                {
+                    var isSelected = (_editingTopic.SelectedSections ?? "")
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Contains(sec);
+                    <button type="button"
+                            class="section-chip @(isSelected ? "selected" : "")"
+                            @onclick="() => ToggleTopicModalSection(sec)">
+                        @(isSelected ? "✓ " : "")@sec
+                    </button>
+                }
+            </div>
+
+            <div class="modal-footer">
+                @if (_editingTopic.Id != Guid.Empty)
+                {
+                    <button class="btn-danger" @onclick="RequestDeleteTopic">トピック削除</button>
+                }
+                <div class="spacer"></div>
+                <button class="btn-secondary" @onclick="CloseTopicModal">キャンセル</button>
+                <button class="btn-primary" @onclick="SaveTopicModalAsync">保存</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- 6. トピック削除確認モーダル -->
+@if (_showDeleteTopicConfirm && _editingTopic != null)
+{
+    <div class="modal-backdrop confirm-backdrop" @onclick="CancelDeleteTopic">
+        <div class="modal-card confirm-card" @onclick:stopPropagation="true">
+            <h4>トピックの削除</h4>
+            <p class="confirm-text">
+                「<strong>@_editingTopic.Title</strong>」を本当に削除しますか？<br />
+                <span class="confirm-sub">※このトピック内のメモやタスクもすべて削除されます。</span>
+            </p>
+            <div class="modal-footer">
+                <div class="spacer"></div>
+                <button class="btn-secondary" @onclick="CancelDeleteTopic">キャンセル</button>
+                <button class="btn-danger" @onclick="ConfirmDeleteTopicAsync">削除する</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public List<MemoTopic> Topics { get; set; } = new();
+    [Parameter] public MemoTopic? SelectedTopic { get; set; }
+    [Parameter] public List<MemoNote> Notes { get; set; } = new();
+    [Parameter] public List<MemoTask> Tasks { get; set; } = new();
+
+    [Parameter] public EventCallback<MemoTopic> OnSelectTopic { get; set; }
+    [Parameter] public EventCallback OnBackToTopics { get; set; }
+    [Parameter] public EventCallback OnTopicsChanged { get; set; }
+    [Parameter] public EventCallback OnNotesChanged { get; set; }
+    [Parameter] public EventCallback OnTasksChanged { get; set; }
+
+    private List<MemoNote> UserNotes => Notes.Where(n => !n.IsAiSummary).ToList();
+    private List<MemoNote> AiNotes => Notes.Where(n => n.IsAiSummary).ToList();
+    private MemoNote? LatestAiSummary => AiNotes.FirstOrDefault();
+
+    // エディタ状態 & 未保存追跡
+    private MemoNote? _leftNote;
+    private string _leftOriginalTitle = "";
+    private string _leftOriginalContent = "";
+    private MemoNote? _rightNote;
+    private MemoNote? _draggedNote;
+    private string _rightTab = "preview"; // preview | ai | tasks | sub
+    private bool _isSavingLeft;
+
+    private bool HasUnsavedChanges =>
+        _leftNote != null &&
+        ((_leftNote.Title ?? "") != _leftOriginalTitle ||
+         (_leftNote.Content ?? "") != _leftOriginalContent);
+
+    // 未保存確認モーダル用ペンディングアクション
+    private bool _showUnsavedConfirmModal;
+    private Func<Task>? _pendingNavigationAction;
+    private string? _pendingInternalUrl;
+    private bool _bypassNavigationLock;
+
+    // 新規メモタイトル入力モーダル
+    private bool _showNewNoteModal;
+    private string _newNoteDraftTitle = "";
+    private string? _newNoteTitleError;
+
+    // メモ削除確認モーダル
+    private bool _showDeleteNoteConfirm;
+
+    // チャット返信のAIまとめメモ保存モーダル
+    private bool _showSaveChatReplyModal;
+    private string _chatReplyToSave = "";
+    private string _chatReplySaveTitle = "";
+
+    // トピックモーダル＆削除確認
+    private bool _showTopicModal;
+    private bool _showDeleteTopicConfirm;
+    private MemoTopic? _editingTopic;
+    private string? _topicModalError;
+
+    // 出力セクション候補
+    private List<string> _availableSections = new()
+    {
+        "現状の要約", "決定事項", "今後の課題", "アクションリスト",
+        "重要ポイント", "未解決・疑問点", "アイデア・検討案", "次回までの宿題"
+    };
+    private HashSet<string> _selectedSections = new() { "現状の要約", "今後の課題", "アクションリスト" };
+
+    // AI状態
+    private string _aiMode = "summarize"; // summarize | chat
+    private bool _isAiRunning;
+    private string? _aiError;
+    private HashSet<Guid> _selectedSummarizeNoteIds = new();
+    private bool _includeExistingSummary = true;
+    private string _extraPrompt = "";
+    private MemoSummarizeResponse? _summarizeResult;
+    private string _summarySaveTitle = "";
+
+    // チャット状態
+    private HashSet<Guid> _pickedChatNoteIds = new();
+    private List<MemoChatMessage> _chatMessages = new();
+    private string _chatInput = "";
+
+    // タスク手動追加
+    private string _newTaskTitle = "";
+    private DateTime? _newTaskDueDate;
+
+    private static readonly MarkdownPipeline _mdPipeline = new MarkdownPipelineBuilder()
+        .UseAdvancedExtensions()
+        .Build();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var loaded = await Http.GetFromJsonAsync<List<string>>("data/memo-sections.json");
+            if (loaded is { Count: > 0 })
+            {
+                _availableSections = loaded;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void SyncSectionsFromCsv(string? csv)
+    {
+        _selectedSections = (csv ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToHashSet();
+    }
+
+    private void ToggleSection(string section)
+    {
+        if (!_selectedSections.Add(section))
+        {
+            _selectedSections.Remove(section);
+        }
+    }
+
+    private void ToggleTopicModalSection(string section)
+    {
+        if (_editingTopic == null) return;
+        var set = (_editingTopic.SelectedSections ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToHashSet();
+
+        if (!set.Add(section)) set.Remove(section);
+        _editingTopic.SelectedSections = string.Join(",", set);
+    }
+
+    private string RenderMarkdown(string? md)
+        => string.IsNullOrEmpty(md) ? "" : Markdown.ToHtml(md, _mdPipeline);
+
+    private static string NormalizeTaskTitle(string? title)
+        => (title ?? "").Trim().ToLowerInvariant();
+
+    // --- 未保存ガード＆ページ遷移インターセプト ---
+    private void HandleBeforeInternalNavigation(LocationChangingContext context)
+    {
+        if (_bypassNavigationLock || !HasUnsavedChanges) return;
+
+        context.PreventNavigation();
+        _pendingInternalUrl = context.TargetLocation;
+        _pendingNavigationAction = null;
+        _showUnsavedConfirmModal = true;
+    }
+
+    private async Task GuardUnsavedAsync(Func<Task> nextAction)
+    {
+        if (!HasUnsavedChanges)
+        {
+            await nextAction();
+            return;
+        }
+        _pendingNavigationAction = nextAction;
+        _pendingInternalUrl = null;
+        _showUnsavedConfirmModal = true;
+    }
+
+    private void CancelUnsavedAction()
+    {
+        _showUnsavedConfirmModal = false;
+        _pendingNavigationAction = null;
+        _pendingInternalUrl = null;
+    }
+
+    private async Task SaveAndProceedAsync()
+    {
+        await SaveLeftNoteAsync();
+        await ExecutePendingNavigationAsync();
+    }
+
+    private async Task DiscardAndProceedAsync()
+    {
+        if (_leftNote != null)
+        {
+            _leftNote.Title = _leftOriginalTitle;
+            _leftNote.Content = _leftOriginalContent;
+        }
+        await ExecutePendingNavigationAsync();
+    }
+
+    private async Task ExecutePendingNavigationAsync()
+    {
+        _showUnsavedConfirmModal = false;
+
+        if (!string.IsNullOrEmpty(_pendingInternalUrl))
+        {
+            var url = _pendingInternalUrl;
+            _pendingInternalUrl = null;
+            _bypassNavigationLock = true;
+            Nav.NavigateTo(url);
+            _bypassNavigationLock = false;
+            return;
+        }
+
+        if (_pendingNavigationAction != null)
+        {
+            var action = _pendingNavigationAction;
+            _pendingNavigationAction = null;
+            await action();
+        }
+    }
+
+    private void SetLeftNoteState(MemoNote? note)
+    {
+        _leftNote = note;
+        _leftOriginalTitle = note?.Title ?? "";
+        _leftOriginalContent = note?.Content ?? "";
+    }
+
+    private async Task HandleSelectTopic(MemoTopic topic)
+    {
+        SetLeftNoteState(null);
+        _rightNote = null;
+        _rightTab = "preview";
+        _summarizeResult = null;
+        _chatMessages.Clear();
+        _pickedChatNoteIds.Clear();
+        SyncSectionsFromCsv(topic.SelectedSections);
+        await OnSelectTopic.InvokeAsync(topic);
+        _selectedSummarizeNoteIds = UserNotes.Select(n => n.Id).ToHashSet();
+    }
+
+    private Task RequestBackToTopics()
+        => GuardUnsavedAsync(HandleBackToTopicsAsync);
+
+    private async Task HandleBackToTopicsAsync()
+    {
+        SetLeftNoteState(null);
+        _rightNote = null;
+        await OnBackToTopics.InvokeAsync();
+    }
+
+    // --- トピック操作 ---
+    private void OpenNewTopicModal()
+    {
+        _editingTopic = new MemoTopic();
+        _topicModalError = null;
+        _showDeleteTopicConfirm = false;
+        _showTopicModal = true;
+    }
+
+    private void OpenEditTopicModal(MemoTopic topic)
+    {
+        _editingTopic = new MemoTopic
+        {
+            Id = topic.Id,
+            Title = topic.Title,
+            CustomInstruction = topic.CustomInstruction,
+            SelectedSections = topic.SelectedSections,
+            SortOrder = topic.SortOrder
+        };
+        _topicModalError = null;
+        _showDeleteTopicConfirm = false;
+        _showTopicModal = true;
+    }
+
+    private void CloseTopicModal()
+    {
+        _topicModalError = null;
+        _showDeleteTopicConfirm = false;
+        _showTopicModal = false;
+    }
+
+    private async Task SaveTopicModalAsync()
+    {
+        if (_editingTopic == null) return;
+
+        if (string.IsNullOrWhiteSpace(_editingTopic.Title))
+        {
+            _topicModalError = "トピック名を入力してください";
+            return;
+        }
+
+        _topicModalError = null;
+        if (_editingTopic.Id == Guid.Empty)
+        {
+            await MemoService.AddTopicAsync(_editingTopic);
+        }
+        else
+        {
+            await MemoService.UpdateTopicAsync(_editingTopic);
+            if (SelectedTopic?.Id == _editingTopic.Id)
+            {
+                SyncSectionsFromCsv(_editingTopic.SelectedSections);
+            }
+        }
+        _showTopicModal = false;
+        await OnTopicsChanged.InvokeAsync();
+    }
+
+    private void RequestDeleteTopic()
+    {
+        if (_editingTopic == null || _editingTopic.Id == Guid.Empty) return;
+        _showDeleteTopicConfirm = true;
+    }
+
+    private void CancelDeleteTopic()
+    {
+        _showDeleteTopicConfirm = false;
+    }
+
+    private async Task ConfirmDeleteTopicAsync()
+    {
+        if (_editingTopic == null || _editingTopic.Id == Guid.Empty) return;
+        await MemoService.DeleteTopicAsync(_editingTopic.Id);
+        _showDeleteTopicConfirm = false;
+        _showTopicModal = false;
+        await HandleBackToTopicsAsync();
+        await OnTopicsChanged.InvokeAsync();
+    }
+
+    private async Task MoveTopicAsync(int index, int delta)
+    {
+        var target = index + delta;
+        if (target < 0 || target >= Topics.Count) return;
+        var item = Topics[index];
+        Topics.RemoveAt(index);
+        Topics.Insert(target, item);
+        await MemoService.ReorderTopicsAsync(Topics.Select(t => t.Id).ToList());
+        await OnTopicsChanged.InvokeAsync();
+    }
+
+    // --- ノート操作 ---
+    private Task RequestOpenLeftNote(MemoNote note)
+        => GuardUnsavedAsync(() =>
+        {
+            OpenLeftNote(note);
+            return Task.CompletedTask;
+        });
+
+    private void OpenLeftNote(MemoNote note)
+    {
+        SetLeftNoteState(new MemoNote
+        {
+            Id = note.Id,
+            TopicId = note.TopicId,
+            Title = note.Title,
+            Content = note.Content,
+            IsAiSummary = note.IsAiSummary,
+            CreatedAt = note.CreatedAt,
+            UpdatedAt = note.UpdatedAt
+        });
+
+        if (note.IsAiSummary)
+        {
+            _rightTab = "preview";
+        }
+    }
+
+    private Task RequestCreateNewNote()
+        => GuardUnsavedAsync(() =>
+        {
+            if (SelectedTopic == null) return Task.CompletedTask;
+            _newNoteDraftTitle = "";
+            _newNoteTitleError = null;
+            _showNewNoteModal = true;
+            return Task.CompletedTask;
+        });
+
+    private void CloseNewNoteModal()
+    {
+        _showNewNoteModal = false;
+        _newNoteTitleError = null;
+    }
+
+    private void HandleNewNoteTitleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            ConfirmCreateNewNote();
+        }
+    }
+
+    private void ConfirmCreateNewNote()
+    {
+        if (SelectedTopic == null) return;
+        if (string.IsNullOrWhiteSpace(_newNoteDraftTitle))
+        {
+            _newNoteTitleError = "メモのタイトルを入力してください";
+            return;
+        }
+
+        _showNewNoteModal = false;
+        _newNoteTitleError = null;
+        SetLeftNoteState(new MemoNote
+        {
+            Id = Guid.Empty,
+            TopicId = SelectedTopic.Id,
+            Title = _newNoteDraftTitle.Trim(),
+            Content = ""
+        });
+    }
+
+    private async Task SaveLeftNoteAsync()
+    {
+        if (_leftNote == null || SelectedTopic == null || string.IsNullOrWhiteSpace(_leftNote.Title)) return;
+        _isSavingLeft = true;
+        if (_leftNote.Id == Guid.Empty)
+        {
+            var created = await MemoService.AddNoteAsync(_leftNote);
+            if (created != null)
+            {
+                SetLeftNoteState(created);
+            }
+        }
+        else
+        {
+            await MemoService.UpdateNoteAsync(_leftNote);
+            _leftOriginalTitle = _leftNote.Title ?? "";
+            _leftOriginalContent = _leftNote.Content ?? "";
+        }
+        await OnNotesChanged.InvokeAsync();
+        _isSavingLeft = false;
+    }
+
+    private void RequestDeleteLeftNote()
+    {
+        if (_leftNote == null || _leftNote.Id == Guid.Empty) return;
+        _showDeleteNoteConfirm = true;
+    }
+
+    private void CancelDeleteNote()
+    {
+        _showDeleteNoteConfirm = false;
+    }
+
+    private async Task ConfirmDeleteLeftNoteAsync()
+    {
+        if (_leftNote == null || _leftNote.Id == Guid.Empty) return;
+        var deletingId = _leftNote.Id;
+        await MemoService.DeleteNoteAsync(deletingId);
+        _showDeleteNoteConfirm = false;
+        SetLeftNoteState(null);
+        if (_rightNote?.Id == deletingId)
+        {
+            _rightNote = null;
+        }
+        await OnNotesChanged.InvokeAsync();
+    }
+
+    private async Task InsertMd(string prefix, string suffix, string placeholder)
+    {
+        if (_leftNote == null) return;
+        var updated = await JS.InvokeAsync<string?>("memoEditor.insertMarkdown", "left-note-textarea", prefix, suffix, placeholder);
+        if (updated != null)
+        {
+            _leftNote.Content = updated;
+        }
+    }
+
+    // --- D&D サブメモ ---
+    private void HandleDragStart(MemoNote note) => _draggedNote = note;
+
+    private void HandleDropToRight()
+    {
+        if (_draggedNote == null) return;
+        _rightNote = new MemoNote
+        {
+            Id = _draggedNote.Id,
+            TopicId = _draggedNote.TopicId,
+            Title = _draggedNote.Title,
+            Content = _draggedNote.Content,
+            IsAiSummary = _draggedNote.IsAiSummary
+        };
+        _rightTab = "sub";
+        _draggedNote = null;
+    }
+
+    private async Task SaveRightNoteAsync()
+    {
+        if (_rightNote == null || _rightNote.Id == Guid.Empty) return;
+        await MemoService.UpdateNoteAsync(_rightNote);
+        await OnNotesChanged.InvokeAsync();
+    }
+
+    // --- AI要約＆タスク抽出（既存タスクとの重複除外） ---
+    private void ToggleSelectAllNotes()
+    {
+        if (_selectedSummarizeNoteIds.Count == UserNotes.Count)
+            _selectedSummarizeNoteIds.Clear();
+        else
+            _selectedSummarizeNoteIds = UserNotes.Select(n => n.Id).ToHashSet();
+    }
+
+    private void ToggleSummarizeNote(Guid id, bool isChecked)
+    {
+        if (isChecked) _selectedSummarizeNoteIds.Add(id);
+        else _selectedSummarizeNoteIds.Remove(id);
+    }
+
+    private async Task RunSummarizeAsync()
+    {
+        if (SelectedTopic == null) return;
+        _isAiRunning = true;
+        _aiError = null;
+        _summarizeResult = null;
+
+        var req = new MemoSummarizeRequest
+        {
+            TopicId = SelectedTopic.Id,
+            SelectedNoteIds = _selectedSummarizeNoteIds.ToList(),
+            Sections = _selectedSections.ToList(),
+            CustomInstruction = SelectedTopic.CustomInstruction,
+            ExtraPrompt = _extraPrompt,
+            IncludeExistingSummary = _includeExistingSummary
+        };
+
+        var (res, err) = await MemoService.SummarizeAsync(req);
+        if (err != null)
+        {
+            _aiError = err;
+        }
+        else if (res != null)
+        {
+            var existingTitles = Tasks
+                .Select(t => NormalizeTaskTitle(t.Title))
+                .ToHashSet();
+
+            res.Tasks = res.Tasks
+                .Where(t => !string.IsNullOrWhiteSpace(t.Title) && !existingTitles.Contains(NormalizeTaskTitle(t.Title)))
+                .ToList();
+
+            _summarizeResult = res;
+            _summarySaveTitle = $"AIまとめ ({DateTime.Now:yyyy/MM/dd HH:mm})";
+        }
+        _isAiRunning = false;
+    }
+
+    private async Task SaveSummaryAndTasksAsync()
+    {
+        if (SelectedTopic == null || _summarizeResult == null) return;
+
+        await MemoService.AddNoteAsync(new MemoNote
+        {
+            TopicId = SelectedTopic.Id,
+            Title = string.IsNullOrWhiteSpace(_summarySaveTitle) ? $"AIまとめ ({DateTime.Now:MM/dd HH:mm})" : _summarySaveTitle,
+            Content = _summarizeResult.SummaryMarkdown,
+            IsAiSummary = true
+        });
+
+        var existingTitles = Tasks
+            .Select(t => NormalizeTaskTitle(t.Title))
+            .ToHashSet();
+
+        var selectedTasks = _summarizeResult.Tasks
+            .Where(t => t.IsSelected && !string.IsNullOrWhiteSpace(t.Title) && !existingTitles.Contains(NormalizeTaskTitle(t.Title)))
+            .Select(t => new MemoTask
+            {
+                TopicId = SelectedTopic.Id,
+                Title = t.Title.Trim(),
+                Detail = t.Detail,
+                DueDate = DateTime.TryParse(t.DueDate, out var dt) ? dt : null,
+                RegisteredDate = DateTime.UtcNow
+            }).ToList();
+
+        if (selectedTasks.Count > 0)
+        {
+            await MemoService.AddTasksBulkAsync(selectedTasks);
+            await OnTasksChanged.InvokeAsync();
+        }
+
+        _summarizeResult = null;
+        await OnNotesChanged.InvokeAsync();
+    }
+
+    // --- AI相談チャット ---
+    private void TogglePickupNote(Guid id)
+    {
+        if (!_pickedChatNoteIds.Add(id))
+            _pickedChatNoteIds.Remove(id);
+    }
+
+    private async Task HandleChatKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && (e.CtrlKey || e.MetaKey) && !_isAiRunning)
+        {
+            await SendChatAsync();
+        }
+    }
+
+    private async Task SendChatAsync()
+    {
+        if (SelectedTopic == null || string.IsNullOrWhiteSpace(_chatInput)) return;
+        var userText = _chatInput.Trim();
+        _chatInput = "";
+        _aiError = null;
+        _chatMessages.Add(new MemoChatMessage { Role = "user", Content = userText });
+        _isAiRunning = true;
+
+        var (reply, err) = await MemoService.ChatAsync(new MemoChatRequest
+        {
+            TopicId = SelectedTopic.Id,
+            ExtraNoteIds = _pickedChatNoteIds.ToList(),
+            Messages = _chatMessages
+        });
+
+        if (err != null)
+        {
+            _aiError = err;
+        }
+        else if (reply != null)
+        {
+            _chatMessages.Add(new MemoChatMessage { Role = "model", Content = reply });
+        }
+        _isAiRunning = false;
+    }
+
+    private void OpenSaveChatReplyModal(string replyContent)
+    {
+        _chatReplyToSave = replyContent;
+        _chatReplySaveTitle = $"AI相談メモ ({DateTime.Now:yyyy/MM/dd HH:mm})";
+        _showSaveChatReplyModal = true;
+    }
+
+    private void CloseSaveChatReplyModal()
+    {
+        _showSaveChatReplyModal = false;
+        _chatReplyToSave = "";
+    }
+
+    private async Task ConfirmSaveChatReplyAsync()
+    {
+        if (SelectedTopic == null || string.IsNullOrWhiteSpace(_chatReplyToSave)) return;
+
+        var title = string.IsNullOrWhiteSpace(_chatReplySaveTitle)
+            ? $"AI相談メモ ({DateTime.Now:MM/dd HH:mm})"
+            : _chatReplySaveTitle.Trim();
+
+        await MemoService.AddNoteAsync(new MemoNote
+        {
+            TopicId = SelectedTopic.Id,
+            Title = title,
+            Content = _chatReplyToSave,
+            IsAiSummary = true
+        });
+
+        _showSaveChatReplyModal = false;
+        _chatReplyToSave = "";
+        await OnNotesChanged.InvokeAsync();
+    }
+
+    // --- タスク管理 ---
+    private async Task AddManualTaskAsync()
+    {
+        if (SelectedTopic == null || string.IsNullOrWhiteSpace(_newTaskTitle)) return;
+        await MemoService.AddTaskAsync(new MemoTask
+        {
+            TopicId = SelectedTopic.Id,
+            Title = _newTaskTitle.Trim(),
+            DueDate = _newTaskDueDate,
+            RegisteredDate = DateTime.UtcNow
+        });
+        _newTaskTitle = "";
+        _newTaskDueDate = null;
+        await OnTasksChanged.InvokeAsync();
+    }
+
+    private async Task ToggleTaskCompletedAsync(MemoTask task, bool isCompleted)
+    {
+        task.IsCompleted = isCompleted;
+        task.Status = isCompleted ? 2 : 0;
+        await MemoService.UpdateTaskAsync(task);
+        await OnTasksChanged.InvokeAsync();
+    }
+
+    private async Task DeleteTaskAsync(Guid id)
+    {
+        await MemoService.DeleteTaskAsync(id);
+        await OnTasksChanged.InvokeAsync();
+    }
+}

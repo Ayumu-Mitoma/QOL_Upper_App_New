@@ -1,0 +1,47 @@
+/* CSS for Memo component */
+.memo-root {
+    height: calc(100vh - 64px);
+    width: 100%;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.memo-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: #666;
+    font-size: 0.95rem;
+}
+
+/* PC表示（769px以上） */
+.memo-pc-wrapper {
+    display: flex;
+    flex: 1;
+    height: 100%;
+    overflow: hidden;
+}
+
+.memo-mobile-wrapper {
+    display: none;
+}
+
+/* スマホ・タブレット表示（768px以下） */
+@media (max-width: 768px) {
+    .memo-root {
+        height: calc(100vh - 56px);
+    }
+
+    .memo-pc-wrapper {
+        display: none;
+    }
+
+    .memo-mobile-wrapper {
+        display: flex;
+        flex: 1;
+        height: 100%;
+        overflow: hidden;
+    }
+}

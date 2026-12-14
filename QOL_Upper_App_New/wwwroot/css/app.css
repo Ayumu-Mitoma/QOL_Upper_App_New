@@ -1,0 +1,79 @@
+/*追加分*/
+/*テーマカラー定義*/
+:root,
+[data-theme="green"] {
+    --accent-color: #2e8b57;
+    --accent-hover: #246f45;
+    --accent-soft: #eaf5ef;
+    --accent-border: #b7dec8;
+}
+
+[data-theme="blue"] {
+    --accent-color: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --accent-border: #bfdbfe;
+}
+
+[data-theme="red"] {
+    --accent-color: #d94e4e;
+    --accent-hover: #b83b3b;
+    --accent-soft: #fdf2f2;
+    --accent-border: #f8b4b4;
+}
+
+[data-theme="yellow"] {
+    --accent-color: #d97706;
+    --accent-hover: #b45309;
+    --accent-soft: #fffbeb;
+    --accent-border: #fde68a;
+}
+
+/* ===== 共通カラー・フォント・ベース設定 ===== */
+:root {
+    --bg-base: #f7f6f2;
+    --bg-card: #ffffff;
+    --text-main: #2d3134;
+    --text-sub: #6b7280;
+    --border-soft: #e6e4dd;
+    --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.04);
+    --income-color: #10b981;
+    --expense-color: #e05a47;
+    --sat-color: #3b82f6;
+    --sun-color: #e05a47;
+    --radius-card: 14px;
+    --radius-btn: 10px;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-base);
+    color: var(--text-main);
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+/* Blazor標準エラーUI */
+#blazor-error-ui {
+    background: #fff3cd;
+    bottom: 0;
+    box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.15);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 2000;
+}
+
+    #blazor-error-ui .dismiss {
+        cursor: pointer;
+        position: absolute;
+        right: 0.75rem;
+        top: 0.5rem;
+    }

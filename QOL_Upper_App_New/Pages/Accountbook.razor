@@ -1,0 +1,210 @@
+﻿@page "/"
+@page "/accountbook"
+@using QOL_Upper_App_New.Models
+@using QOL_Upper_App_New.Services
+@using QOL_Upper_App_New.Components.Accountbook
+@implements IAsyncDisposable
+@inject AccountbookClientService AccountbookService
+@inject IJSRuntime JS
+
+<div class="accountbook-container">
+    <div class="month-header">
+        <button type="button" class="month-btn" @onclick="PrevMonth" disabled="@isLoading">◀</button>
+        <h2 class="month-title">@currentYear 年 @currentMonth 月</h2>
+        <button type="button" class="month-btn" @onclick="NextMonth" disabled="@isLoading">▶</button>
+    </div>
+
+    @if (!isInitialized || isLoading)
+    {
+        <div class="loading-box">
+            <div class="spinner"></div>
+            <p>データを読み込み中...</p>
+        </div>
+    }
+    else if (isMobile)
+    {
+        <AccountbookMobile Year="currentYear"
+                           Month="currentMonth"
+                           Categories="categories"
+                           VariableExpenses="variableExpenses"
+                           FixedExpenses="fixedExpenses"
+                           DisplayIncomes="displayIncomes"
+                           TotalIncome="totalIncome"
+                           TotalExpense="totalExpense"
+                           OnAddExpense="HandleAddExpense"
+                           OnDeleteExpense="HandleDeleteExpense"
+                           OnAddIncome="HandleAddIncome"
+                           OnDeleteIncome="HandleDeleteIncome" />
+    }
+    else
+    {
+        <AccountbookPc Year="currentYear"
+                       Month="currentMonth"
+                       Categories="categories"
+                       VariableExpenses="variableExpenses"
+                       FixedExpenses="fixedExpenses"
+                       DisplayIncomes="displayIncomes"
+                       TotalIncome="totalIncome"
+                       TotalExpense="totalExpense"
+                       OnAddExpense="HandleAddExpense"
+                       OnDeleteExpense="HandleDeleteExpense"
+                       OnAddIncome="HandleAddIncome"
+                       OnDeleteIncome="HandleDeleteIncome" />
+    }
+</div>
+
+@code {
+    private bool isInitialized = false;
+    private bool isLoading = true;
+    private bool isMobile = true;
+    private DotNetObjectReference<Accountbook>? dotNetRef;
+
+    private int currentYear = DateTime.Today.Year;
+    private int currentMonth = DateTime.Today.Month;
+
+    private List<AccountbookCategory> categories = new();
+    private List<AccountbookExpense> variableExpenses = new();
+    private List<AccountbookExpense> fixedExpenses = new();
+    private List<AccountbookIncome> displayIncomes = new();
+    private int totalIncome = 0;
+    private int totalExpense = 0;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var width = await JS.InvokeAsync<int>("eval", "window.innerWidth");
+            isMobile = width < 768;
+
+            dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("eval", @"
+                window.qolApp = {
+                    initResize: function(ref) {
+                        window._qolResizeHandler = function() {
+                            ref.invokeMethodAsync('OnBrowserResize', window.innerWidth);
+                        };
+                        window.addEventListener('resize', window._qolResizeHandler);
+                    },
+                    disposeResize: function() {
+                        if (window._qolResizeHandler) {
+                            window.removeEventListener('resize', window._qolResizeHandler);
+                        }
+                    }
+                };
+            ");
+            await JS.InvokeVoidAsync("qolApp.initResize", dotNetRef);
+
+            categories = await AccountbookService.GetCategoriesAsync();
+            await LoadMonthlyDataAsync();
+
+            isInitialized = true;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public void OnBrowserResize(int width)
+    {
+        var nextIsMobile = width < 768;
+        if (isMobile != nextIsMobile)
+        {
+            isMobile = nextIsMobile;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadMonthlyDataAsync()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        var prevDate = new DateTime(currentYear, currentMonth, 1).AddMonths(-1);
+
+        var expenseTask = AccountbookService.GetExpensesAsync(currentYear, currentMonth);
+        var currentIncomeTask = AccountbookService.GetIncomesAsync(currentYear, currentMonth);
+        var prevIncomeTask = AccountbookService.GetIncomesAsync(prevDate.Year, prevDate.Month);
+
+        await Task.WhenAll(expenseTask, currentIncomeTask, prevIncomeTask);
+
+        var allExpenses = await expenseTask;
+        var currentIncomes = await currentIncomeTask;
+        var prevIncomes = await prevIncomeTask;
+
+        variableExpenses = allExpenses.Where(e => !e.IsFixed).ToList();
+        fixedExpenses = allExpenses.Where(e => e.IsFixed).ToList();
+        totalExpense = allExpenses.Sum(e => e.Amount);
+
+        var prevSalaries = prevIncomes
+            .Where(i => i.CategoryName == "給与")
+            .Select(i => new AccountbookIncome
+            {
+                Id = i.Id,
+                CategoryId = i.CategoryId,
+                CategoryName = $"{i.CategoryName} (前月分)",
+                Amount = i.Amount,
+                TargetDate = i.TargetDate,
+                Memo = i.Memo,
+                CreatedAt = i.CreatedAt
+            });
+
+        var currentOtherIncomes = currentIncomes.Where(i => i.CategoryName != "給与");
+
+        displayIncomes = prevSalaries.Concat(currentOtherIncomes)
+            .OrderByDescending(i => i.TargetDate)
+            .ToList();
+
+        totalIncome = displayIncomes.Sum(i => i.Amount);
+
+        isLoading = false;
+    }
+
+    private async Task PrevMonth()
+    {
+        var date = new DateTime(currentYear, currentMonth, 1).AddMonths(-1);
+        currentYear = date.Year;
+        currentMonth = date.Month;
+        await LoadMonthlyDataAsync();
+    }
+
+    private async Task NextMonth()
+    {
+        var date = new DateTime(currentYear, currentMonth, 1).AddMonths(1);
+        currentYear = date.Year;
+        currentMonth = date.Month;
+        await LoadMonthlyDataAsync();
+    }
+
+    private async Task HandleAddExpense(AccountbookExpense newExpense)
+    {
+        if (await AccountbookService.AddExpenseAsync(newExpense))
+            await LoadMonthlyDataAsync();
+    }
+
+    private async Task HandleDeleteExpense(Guid id)
+    {
+        if (await AccountbookService.DeleteExpenseAsync(id))
+            await LoadMonthlyDataAsync();
+    }
+
+    private async Task HandleAddIncome(AccountbookIncome newIncome)
+    {
+        if (await AccountbookService.AddIncomeAsync(newIncome))
+            await LoadMonthlyDataAsync();
+    }
+
+    private async Task HandleDeleteIncome(Guid id)
+    {
+        if (await AccountbookService.DeleteIncomeAsync(id))
+            await LoadMonthlyDataAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("qolApp.disposeResize");
+        }
+        catch { }
+        dotNetRef?.Dispose();
+    }
+}

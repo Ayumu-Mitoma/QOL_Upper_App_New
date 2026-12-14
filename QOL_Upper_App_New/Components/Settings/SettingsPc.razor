@@ -1,0 +1,200 @@
+﻿@using QOL_Upper_App_New.Models
+
+<div class="pc-settings-center">
+    @* 左側にひょこっと添えるメニュー欄 *@
+    <aside class="side-menu-card">
+        <div class="menu-caption">設定メニュー</div>
+        <nav class="menu-list">
+            <button type="button"
+                    class="menu-btn @(activeSection == "general" ? "active" : "")"
+                    @onclick='() => activeSection = "general"'>
+                全般
+            </button>
+            <button type="button"
+                    class="menu-btn @(activeSection == "accountbook" ? "active" : "")"
+                    @onclick='() => activeSection = "accountbook"'>
+                家計簿
+            </button>
+        </nav>
+    </aside>
+
+    @* 画面中央のメイン設定エリア *@
+    <div class="main-setting-card">
+        @if (activeSection == "general")
+        {
+            <div class="section-head">
+                <h3>全般</h3>
+                <p class="section-desc">アプリ全体の見た目や共通設定（PC・スマホで同期されます）</p>
+            </div>
+
+            <div class="setting-block">
+                <div class="setting-label">
+                    <strong>テーマカラー</strong>
+                    <span>アプリのアクセントカラーを切り替えます</span>
+                </div>
+
+                <div class="theme-grid">
+                    @foreach (var option in ThemeOptions)
+                    {
+                        var isSelected = CurrentTheme == option.Key;
+                        <button type="button"
+                                class="theme-chip @(isSelected ? "selected" : "")"
+                                disabled="@IsSavingTheme"
+                                @onclick="() => OnChangeTheme.InvokeAsync(option.Key)">
+                            <span class="color-dot" style="background-color: @option.ColorHex;"></span>
+                            <span class="theme-name">@option.Label</span>
+                            @if (isSelected)
+                            {
+                                <span class="check-mark">適用中</span>
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+        else if (activeSection == "accountbook")
+        {
+            <div class="section-head">
+                <h3>家計簿</h3>
+                <p class="section-desc">カテゴリの追加・削除・並び順の変更ができます</p>
+            </div>
+
+            <div class="type-tabs">
+                <button type="button" class="type-tab @(selectedType == 1 ? "active" : "")" @onclick="() => SelectType(1)">変動費</button>
+                <button type="button" class="type-tab @(selectedType == 2 ? "active" : "")" @onclick="() => SelectType(2)">固定費</button>
+                <button type="button" class="type-tab @(selectedType == 3 ? "active" : "")" @onclick="() => SelectType(3)">収入</button>
+            </div>
+
+            <div class="add-category-box">
+                <input type="text"
+                       class="cat-input"
+                       maxlength="30"
+                       placeholder="@GetPlaceholder()"
+                       @bind="newCategoryName"
+                       @bind:event="oninput" />
+                <button type="button"
+                        class="add-cat-btn"
+                        disabled="@(string.IsNullOrWhiteSpace(newCategoryName) || IsBusy)"
+                        @onclick="HandleAdd">
+                    ＋ 追加
+                </button>
+            </div>
+
+            @if (!FilteredCategories.Any())
+            {
+                <p class="empty-text">カテゴリが登録されていません</p>
+            }
+            else
+            {
+                <ul class="category-list">
+                    @for (int i = 0; i < FilteredCategories.Count; i++)
+                    {
+                        var index = i;
+                        var cat = FilteredCategories[index];
+                        var isProtected = cat.Name == "給与";
+
+                        <li class="category-row">
+                            <div class="cat-left">
+                                <span class="order-num">@(index + 1)</span>
+                                <span class="cat-name">@cat.Name</span>
+                                @if (isProtected)
+                                {
+                                    <span class="lock-badge">自動計算用（削除不可）</span>
+                                }
+                            </div>
+
+                            <div class="cat-actions">
+                                <button type="button"
+                                        class="move-btn"
+                                        title="上へ移動"
+                                        disabled="@(index == 0 || IsBusy)"
+                                        @onclick="() => HandleMove(index, -1)">
+                                    ↑
+                                </button>
+                                <button type="button"
+                                        class="move-btn"
+                                        title="下へ移動"
+                                        disabled="@(index == FilteredCategories.Count - 1 || IsBusy)"
+                                        @onclick="() => HandleMove(index, 1)">
+                                    ↓
+                                </button>
+                                @if (!isProtected)
+                                {
+                                    <button type="button"
+                                            class="del-btn"
+                                            disabled="@IsBusy"
+                                            @onclick="() => OnDeleteCategory.InvokeAsync(cat.Id)">
+                                        削除
+                                    </button>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private record ThemeOption(string Key, string Label, string ColorHex);
+
+    private readonly List<ThemeOption> ThemeOptions = new()
+    {
+        new("green", "グリーン", "#2e8b57"),
+        new("blue", "ブルー", "#2563eb"),
+        new("red", "レッド", "#d94e4e"),
+        new("yellow", "イエロー", "#d97706")
+    };
+
+    [Parameter] public string CurrentTheme { get; set; } = "green";
+    [Parameter] public bool IsSavingTheme { get; set; }
+    [Parameter] public List<AccountbookCategory> Categories { get; set; } = new();
+    [Parameter] public bool IsBusy { get; set; }
+
+    [Parameter] public EventCallback<string> OnChangeTheme { get; set; }
+    [Parameter] public EventCallback<(string Name, int Type)> OnAddCategory { get; set; }
+    [Parameter] public EventCallback<List<int>> OnMoveCategory { get; set; }
+    [Parameter] public EventCallback<int> OnDeleteCategory { get; set; }
+
+    private string activeSection = "general"; // デフォルトは「全般」
+    private int selectedType = 1;
+    private string newCategoryName = string.Empty;
+
+    private List<AccountbookCategory> FilteredCategories =>
+        Categories.Where(c => c.Type == selectedType).OrderBy(c => c.SortOrder).ToList();
+
+    private void SelectType(int type)
+    {
+        selectedType = type;
+        newCategoryName = string.Empty;
+    }
+
+    private string GetPlaceholder() => selectedType switch
+    {
+        2 => "新しい固定費カテゴリ（例: ジム代）",
+        3 => "新しい収入カテゴリ（例: 副業・ポイント）",
+        _ => "新しい変動費カテゴリ（例: カフェ・趣味）"
+    };
+
+    private async Task HandleAdd()
+    {
+        if (string.IsNullOrWhiteSpace(newCategoryName)) return;
+        var name = newCategoryName.Trim();
+        newCategoryName = string.Empty;
+        await OnAddCategory.InvokeAsync((name, selectedType));
+    }
+
+    private async Task HandleMove(int currentIndex, int direction)
+    {
+        var list = FilteredCategories;
+        var targetIndex = currentIndex + direction;
+        if (targetIndex < 0 || targetIndex >= list.Count) return;
+
+        var item = list[currentIndex];
+        list.RemoveAt(currentIndex);
+        list.Insert(targetIndex, item);
+
+        await OnMoveCategory.InvokeAsync(list.Select(c => c.Id).ToList());
+    }
+}

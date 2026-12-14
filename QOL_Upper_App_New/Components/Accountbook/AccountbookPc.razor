@@ -1,0 +1,250 @@
+﻿@using QOL_Upper_App_New.Models
+
+<div class="pc-layout">
+    @* ===== 左列：サマリー ＋ カレンダー ＋ 固定費・収入（1つの大枠） ===== *@
+    <div class="left-column">
+        @* 1. サマリー *@
+        <section class="card summary-card">
+            <div class="summary-item">
+                <span class="summary-label">収入合計</span>
+                <span class="summary-value income">@TotalIncome.ToString("N0")<small>円</small></span>
+            </div>
+            <div class="summary-divider"></div>
+            <div class="summary-item">
+                <span class="summary-label">支出合計</span>
+                <span class="summary-value expense">@TotalExpense.ToString("N0")<small>円</small></span>
+            </div>
+            <div class="summary-divider"></div>
+            <div class="summary-item">
+                <span class="summary-label">残高</span>
+                <span class="summary-value balance @(Balance < 0 ? "negative" : "")">@Balance.ToString("N0")<small>円</small></span>
+            </div>
+        </section>
+
+        @* 2. 日曜始まりカレンダー *@
+        <section class="card calendar-card">
+            <div class="weekdays-row">
+                <span class="sun">日</span>
+                <span>月</span>
+                <span>火</span>
+                <span>水</span>
+                <span>木</span>
+                <span>金</span>
+                <span class="sat">土</span>
+            </div>
+            <div class="days-grid">
+                @foreach (var cell in CalendarCells)
+                {
+                    if (cell == null)
+                    {
+                        <div class="day-cell empty"></div>
+                    }
+                    else
+                    {
+                        var date = cell.Value;
+                        var isToday = date.Date == DateTime.Today;
+                        var isSelected = date.Date == selectedDate.Date;
+                        var dayTotal = GetDailyVariableTotal(date);
+                        var dowClass = date.DayOfWeek == DayOfWeek.Sunday ? "sun" : date.DayOfWeek == DayOfWeek.Saturday ? "sat" : "";
+
+                        <button type="button"
+                                class="day-cell @(isToday ? "today" : "") @(isSelected ? "selected" : "")"
+                                @onclick="() => selectedDate = date">
+                            <span class="day-num @dowClass">@date.Day</span>
+                            <span class="day-amount">@(dayTotal > 0 ? $"{dayTotal:N0}円" : "")</span>
+                        </button>
+                    }
+                }
+            </div>
+        </section>
+
+        @* 3. 固定費 ＆ 収入（1つの大きな枠の中に2列配置） *@
+        <section class="card unified-list-card">
+            <div class="sub-lists-grid">
+                <div class="sub-list-pane">
+                    <div class="section-header">
+                        <h3>固定費 <small class="sub-total">(@FixedExpenses.Sum(x => x.Amount).ToString("N0")円)</small></h3>
+                        <button type="button" class="add-btn" @onclick='() => OpenModal("Fixed")'>＋ 追加</button>
+                    </div>
+                    @if (!FixedExpenses.Any())
+                    {
+                        <p class="empty-text">固定費はありません</p>
+                    }
+                    else
+                    {
+                        <ul class="item-list">
+                            @foreach (var item in FixedExpenses)
+                            {
+                                <li class="item-row">
+                                    <div class="item-info">
+                                        <span class="item-date">@item.TargetDate.ToString("M/d")</span>
+                                        <span class="cat-badge fixed">@item.CategoryName</span>
+                                        @if (!string.IsNullOrWhiteSpace(item.Memo))
+                                        {
+                                            <span class="item-memo" title="@item.Memo">@item.Memo</span>
+                                        }
+                                    </div>
+                                    <div class="item-right">
+                                        <span class="item-amount expense">@item.Amount.ToString("N0")円</span>
+                                        <button type="button" class="del-btn" @onclick="() => OnDeleteExpense.InvokeAsync(item.Id)">×</button>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+
+                <div class="pane-divider"></div>
+
+                <div class="sub-list-pane">
+                    <div class="section-header">
+                        <h3>収入 <small class="sub-total">(@TotalIncome.ToString("N0")円)</small></h3>
+                        <button type="button" class="add-btn" @onclick='() => OpenModal("Income")'>＋ 追加</button>
+                    </div>
+                    @if (!DisplayIncomes.Any())
+                    {
+                        <p class="empty-text">収入はありません</p>
+                    }
+                    else
+                    {
+                        <ul class="item-list">
+                            @foreach (var item in DisplayIncomes)
+                            {
+                                <li class="item-row">
+                                    <div class="item-info">
+                                        <span class="item-date">@item.TargetDate.ToString("M/d")</span>
+                                        <span class="cat-badge income">@item.CategoryName</span>
+                                        @if (!string.IsNullOrWhiteSpace(item.Memo))
+                                        {
+                                            <span class="item-memo" title="@item.Memo">@item.Memo</span>
+                                        }
+                                    </div>
+                                    <div class="item-right">
+                                        <span class="item-amount income">@item.Amount.ToString("N0")円</span>
+                                        <button type="button" class="del-btn" @onclick="() => OnDeleteIncome.InvokeAsync(item.Id)">×</button>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        </section>
+    </div>
+
+    @* ===== 右列：選択日の支出一覧 ===== *@
+    <div class="right-column">
+        <section class="card list-card detail-panel">
+            <div class="section-header">
+                <h3>@selectedDate.ToString("yyyy年M月d日 (ddd)") の支出</h3>
+                <button type="button" class="add-btn" @onclick='() => OpenModal("Variable")'>＋ 支出を追加</button>
+            </div>
+
+            <div class="day-summary-bar">
+                <span>支出合計</span>
+                <strong class="expense">@SelectedDayExpenses.Sum(x => x.Amount).ToString("N0") 円</strong>
+            </div>
+
+            @if (!SelectedDayExpenses.Any())
+            {
+                <p class="empty-text">支出はまだ登録されていません</p>
+            }
+            else
+            {
+                <ul class="item-list">
+                    @foreach (var item in SelectedDayExpenses)
+                    {
+                        <li class="item-row">
+                            <div class="item-info">
+                                <span class="cat-badge">@item.CategoryName</span>
+                                @if (!string.IsNullOrWhiteSpace(item.Memo))
+                                {
+                                    <span class="item-memo">@item.Memo</span>
+                                }
+                            </div>
+                            <div class="item-right">
+                                <span class="item-amount expense">@item.Amount.ToString("N0")円</span>
+                                <button type="button" class="del-btn" @onclick="() => OnDeleteExpense.InvokeAsync(item.Id)">削除</button>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    </div>
+</div>
+
+<TransactionModal IsVisible="isModalOpen"
+                  Mode="@modalMode"
+                  InitialDate="@modalInitialDate"
+                  Categories="Categories"
+                  OnClose="() => isModalOpen = false"
+                  OnSaveExpense="OnAddExpense"
+                  OnSaveIncome="OnAddIncome" />
+
+@code {
+    [Parameter, EditorRequired] public int Year { get; set; }
+    [Parameter, EditorRequired] public int Month { get; set; }
+    [Parameter, EditorRequired] public List<AccountbookCategory> Categories { get; set; } = new();
+    [Parameter, EditorRequired] public List<AccountbookExpense> VariableExpenses { get; set; } = new();
+    [Parameter, EditorRequired] public List<AccountbookExpense> FixedExpenses { get; set; } = new();
+    [Parameter, EditorRequired] public List<AccountbookIncome> DisplayIncomes { get; set; } = new();
+    [Parameter] public int TotalIncome { get; set; }
+    [Parameter] public int TotalExpense { get; set; }
+
+    [Parameter] public EventCallback<AccountbookExpense> OnAddExpense { get; set; }
+    [Parameter] public EventCallback<Guid> OnDeleteExpense { get; set; }
+    [Parameter] public EventCallback<AccountbookIncome> OnAddIncome { get; set; }
+    [Parameter] public EventCallback<Guid> OnDeleteIncome { get; set; }
+
+    private DateTime selectedDate = DateTime.Today;
+    private int prevYear;
+    private int prevMonth;
+
+    private bool isModalOpen = false;
+    private string modalMode = "Variable";
+    private DateTime modalInitialDate = DateTime.Today;
+
+    private int Balance => TotalIncome - TotalExpense;
+
+    protected override void OnParametersSet()
+    {
+        if (prevYear != Year || prevMonth != Month)
+        {
+            prevYear = Year;
+            prevMonth = Month;
+            selectedDate = (Year == DateTime.Today.Year && Month == DateTime.Today.Month)
+                ? DateTime.Today
+                : new DateTime(Year, Month, 1);
+        }
+    }
+
+    private IEnumerable<AccountbookExpense> SelectedDayExpenses =>
+        VariableExpenses.Where(e => e.TargetDate.Date == selectedDate.Date);
+
+    private int GetDailyVariableTotal(DateTime date) =>
+        VariableExpenses.Where(e => e.TargetDate.Date == date.Date).Sum(e => e.Amount);
+
+    private List<DateTime?> CalendarCells
+    {
+        get
+        {
+            var firstDay = new DateTime(Year, Month, 1);
+            var daysInMonth = DateTime.DaysInMonth(Year, Month);
+            var startOffset = (int)firstDay.DayOfWeek;
+            var list = new List<DateTime?>();
+            for (int i = 0; i < startOffset; i++) list.Add(null);
+            for (int d = 1; d <= daysInMonth; d++) list.Add(new DateTime(Year, Month, d));
+            return list;
+        }
+    }
+
+    private void OpenModal(string mode)
+    {
+        modalMode = mode;
+        modalInitialDate = mode == "Variable"
+            ? selectedDate
+            : (Year == DateTime.Today.Year && Month == DateTime.Today.Month ? DateTime.Today : new DateTime(Year, Month, 1));
+        isModalOpen = true;
+    }
+}

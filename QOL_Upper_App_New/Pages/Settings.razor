@@ -1,0 +1,220 @@
+﻿@page "/settings"
+@using QOL_Upper_App_New.Models
+@using QOL_Upper_App_New.Services
+@using QOL_Upper_App_New.Components.Settings
+@implements IAsyncDisposable
+@inject SettingsClientService SettingsService
+@inject AccountbookClientService AccountbookService
+@inject IJSRuntime JS
+
+<div class="settings-wrapper">
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div class="toast-banner @(isError ? "error" : "success")">
+            <span>@statusMessage</span>
+            <button type="button" class="toast-close" @onclick="() => statusMessage = null">×</button>
+        </div>
+    }
+
+    @if (!isInitialized || isLoading)
+    {
+        <div class="loading-box">
+            <div class="spinner"></div>
+            <p>設定を読み込み中...</p>
+        </div>
+    }
+    else if (isMobile)
+    {
+        <SettingsMobile CurrentTheme="@currentTheme"
+                        IsSavingTheme="isSavingTheme"
+                        Categories="allCategories"
+                        IsBusy="isBusy"
+                        OnChangeTheme="ChangeThemeAsync"
+                        OnAddCategory="AddCategoryAsync"
+                        OnMoveCategory="MoveCategoryAsync"
+                        OnDeleteCategory="DeleteCategoryAsync" />
+    }
+    else
+    {
+        <SettingsPc CurrentTheme="@currentTheme"
+                    IsSavingTheme="isSavingTheme"
+                    Categories="allCategories"
+                    IsBusy="isBusy"
+                    OnChangeTheme="ChangeThemeAsync"
+                    OnAddCategory="AddCategoryAsync"
+                    OnMoveCategory="MoveCategoryAsync"
+                    OnDeleteCategory="DeleteCategoryAsync" />
+    }
+</div>
+
+@code {
+    private bool isInitialized = false;
+    private bool isLoading = true;
+    private bool isMobile = true;
+    private DotNetObjectReference<Settings>? dotNetRef;
+
+    private string currentTheme = "green";
+    private bool isSavingTheme = false;
+    private List<AccountbookCategory> allCategories = new();
+    private bool isBusy = false;
+
+    private string? statusMessage;
+    private bool isError = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var width = await JS.InvokeAsync<int>("eval", "window.innerWidth");
+            isMobile = width < 768;
+
+            dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("eval", @"
+                window.qolSettingsResize = {
+                    init: function(ref) {
+                        window._qolSettingsHandler = function() {
+                            ref.invokeMethodAsync('OnBrowserResize', window.innerWidth);
+                        };
+                        window.addEventListener('resize', window._qolSettingsHandler);
+                    },
+                    dispose: function() {
+                        if (window._qolSettingsHandler) {
+                            window.removeEventListener('resize', window._qolSettingsHandler);
+                        }
+                    }
+                };
+            ");
+            await JS.InvokeVoidAsync("qolSettingsResize.init", dotNetRef);
+
+            var settingTask = SettingsService.GetSettingsAsync();
+            var catTask = AccountbookService.GetCategoriesAsync();
+            await Task.WhenAll(settingTask, catTask);
+
+            var setting = await settingTask;
+            if (!string.IsNullOrWhiteSpace(setting.Theme))
+                currentTheme = setting.Theme;
+
+            allCategories = await catTask;
+            isLoading = false;
+            isInitialized = true;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public void OnBrowserResize(int width)
+    {
+        var nextIsMobile = width < 768;
+        if (isMobile != nextIsMobile)
+        {
+            isMobile = nextIsMobile;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ChangeThemeAsync(string theme)
+    {
+        if (currentTheme == theme || isSavingTheme) return;
+
+        isSavingTheme = true;
+        var prevTheme = currentTheme;
+        currentTheme = theme;
+
+        await JS.InvokeVoidAsync("eval", $@"
+            document.documentElement.setAttribute('data-theme', '{theme}');
+            localStorage.setItem('qol_theme', '{theme}');
+        ");
+
+        var ok = await SettingsService.UpdateThemeAsync(theme);
+        if (ok)
+        {
+            ShowMessage("テーマカラーを保存しました。", false);
+        }
+        else
+        {
+            currentTheme = prevTheme;
+            await JS.InvokeVoidAsync("eval", $"document.documentElement.setAttribute('data-theme', '{prevTheme}');");
+            ShowMessage("テーマカラーの保存に失敗しました。", true);
+        }
+
+        isSavingTheme = false;
+    }
+
+    private async Task AddCategoryAsync((string Name, int Type) req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Name) || isBusy) return;
+        isBusy = true;
+
+        var newCat = new AccountbookCategory
+        {
+            Name = req.Name.Trim(),
+            Type = req.Type
+        };
+
+        var (success, errorMsg) = await AccountbookService.AddCategoryAsync(newCat);
+        if (success)
+        {
+            allCategories = await AccountbookService.GetCategoriesAsync();
+            ShowMessage("カテゴリを追加しました。", false);
+        }
+        else
+        {
+            ShowMessage(errorMsg ?? "追加に失敗しました。", true);
+        }
+
+        isBusy = false;
+    }
+
+    private async Task MoveCategoryAsync(List<int> orderedIds)
+    {
+        if (isBusy) return;
+        isBusy = true;
+
+        var ok = await AccountbookService.ReorderCategoriesAsync(orderedIds);
+        if (ok)
+        {
+            allCategories = await AccountbookService.GetCategoriesAsync();
+        }
+        else
+        {
+            ShowMessage("並び順の保存に失敗しました。", true);
+        }
+
+        isBusy = false;
+    }
+
+    private async Task DeleteCategoryAsync(int id)
+    {
+        if (isBusy) return;
+        isBusy = true;
+
+        var (success, errorMsg) = await AccountbookService.DeleteCategoryAsync(id);
+        if (success)
+        {
+            allCategories = await AccountbookService.GetCategoriesAsync();
+            ShowMessage("カテゴリを削除しました。", false);
+        }
+        else
+        {
+            ShowMessage(errorMsg ?? "削除に失敗しました。", true);
+        }
+
+        isBusy = false;
+    }
+
+    private void ShowMessage(string msg, bool error)
+    {
+        statusMessage = msg;
+        isError = error;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("qolSettingsResize.dispose");
+        }
+        catch { }
+        dotNetRef?.Dispose();
+    }
+}

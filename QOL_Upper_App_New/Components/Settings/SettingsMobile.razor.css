@@ -1,0 +1,356 @@
+/* CSS for SettingsMobile component */
+.settings-mobile {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+}
+
+.mobile-page-title {
+    margin: 2px 4px;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.card {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-soft);
+}
+
+/* 第1階層：iPhone設定風のメニューリスト */
+.menu-group-card {
+    padding: 4px 0;
+    overflow: hidden;
+}
+
+.ios-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    background: none;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.12s;
+}
+
+    .ios-row:active {
+        background-color: var(--bg-base);
+    }
+
+.ios-row-left {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.ios-row-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.ios-row-sub {
+    font-size: 0.78rem;
+    color: var(--text-sub);
+}
+
+.ios-chevron {
+    font-size: 1.4rem;
+    line-height: 1;
+    color: var(--text-sub);
+    font-weight: 600;
+}
+
+.ios-divider {
+    height: 1px;
+    background-color: var(--border-soft);
+    margin-left: 16px;
+}
+
+/* 第2階層：戻るヘッダー ＆ 詳細カード */
+.drilldown-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 2px;
+}
+
+.back-btn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: none;
+    border: none;
+    padding: 6px 8px 6px 2px;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--accent-color);
+    cursor: pointer;
+}
+
+.back-arrow {
+    font-size: 1.4rem;
+    line-height: 1;
+}
+
+.drilldown-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.header-spacer {
+    width: 60px;
+}
+
+.detail-card {
+    padding: 14px 12px;
+    animation: fadeSlide 0.14s ease-out;
+}
+
+@keyframes fadeSlide {
+    from {
+        opacity: 0;
+        transform: translateX(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.setting-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.setting-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.setting-desc {
+    margin: 0 0 4px;
+    font-size: 0.8rem;
+    color: var(--text-sub);
+}
+
+.theme-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+}
+
+.theme-chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 10px;
+    background-color: var(--bg-base);
+    border: 2px solid var(--border-soft);
+    border-radius: var(--radius-btn);
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text-main);
+    cursor: pointer;
+}
+
+    .theme-chip.selected {
+        border-color: var(--accent-color);
+        background-color: var(--accent-soft);
+        color: var(--accent-color);
+    }
+
+.color-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.type-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background-color: var(--bg-base);
+    padding: 4px;
+    border-radius: var(--radius-btn);
+    margin-bottom: 12px;
+}
+
+.type-tab {
+    padding: 7px 4px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-sub);
+    cursor: pointer;
+}
+
+    .type-tab.active {
+        background-color: var(--bg-card);
+        color: var(--accent-color);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+.add-category-box {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.cat-input {
+    flex: 1;
+    padding: 8px 10px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-btn);
+    font-size: 0.9rem;
+    background-color: var(--bg-card);
+    color: var(--text-main);
+    min-width: 0;
+}
+
+    .cat-input:focus {
+        outline: none;
+        border-color: var(--accent-color);
+        box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+.add-cat-btn {
+    padding: 8px 12px;
+    background-color: var(--accent-color);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-btn);
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+    .add-cat-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+.empty-text {
+    text-align: center;
+    padding: 16px 0;
+    color: var(--text-sub);
+    font-size: 0.85rem;
+}
+
+.category-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.category-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    background-color: var(--bg-base);
+    border-radius: var(--radius-btn);
+    gap: 6px;
+}
+
+.cat-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.order-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text-sub);
+    flex-shrink: 0;
+}
+
+.cat-name {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text-main);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lock-badge {
+    font-size: 0.68rem;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background-color: var(--accent-soft);
+    color: var(--accent-color);
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.cat-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.move-btn {
+    width: 28px;
+    height: 28px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    color: var(--text-main);
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0;
+}
+
+    .move-btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+    }
+
+.del-btn {
+    height: 28px;
+    padding: 0 8px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    color: var(--text-sub);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .del-btn:hover:not(:disabled) {
+        border-color: var(--expense-color);
+        color: var(--expense-color);
+    }

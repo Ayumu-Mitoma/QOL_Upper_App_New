@@ -1,0 +1,79 @@
+﻿@inherits LayoutComponentBase
+@using QOL_Upper_App_New.Services
+@inject SettingsClientService SettingsService
+@inject IJSRuntime JS
+
+<div class="app-shell">
+    <header class="top-navbar">
+        <div class="navbar-inner">
+            <a href="/" class="brand-title" @onclick="CloseMenu">QOL爆上げアプリ</a>
+
+            @* PC用：上部ナビゲーションバー *@
+            <nav class="pc-nav">
+                <NavLink href="/" Match="NavLinkMatch.All" class="nav-item">家計簿</NavLink>
+                <NavLink class="nav-item" href="/memo">メモ</NavLink>
+                <NavLink href="/settings" class="nav-item">設定</NavLink>
+            </nav>
+
+            @* スマホ用：ハンバーガーボタン *@
+            <button type="button" class="hamburger-btn" @onclick="ToggleMenu" aria-label="メニューを開く">
+                <span class="bar @(isMenuOpen ? "open" : "")"></span>
+                <span class="bar @(isMenuOpen ? "open" : "")"></span>
+                <span class="bar @(isMenuOpen ? "open" : "")"></span>
+            </button>
+        </div>
+
+        @* スマホ用：開閉メニュー *@
+        @if (isMenuOpen)
+        {
+            <div class="mobile-menu-backdrop" @onclick="CloseMenu"></div>
+            <nav class="mobile-nav">
+                <NavLink href="/" Match="NavLinkMatch.All" class="mobile-nav-item" @onclick="CloseMenu">家計簿</NavLink>
+                <NavLink class="mobile-nav-item" href="/memo" @onclick="CloseMenu">メモ</NavLink>
+                <NavLink href="/settings" class="mobile-nav-item" @onclick="CloseMenu">設定</NavLink>
+            </nav>
+        }
+    </header>
+
+    <main class="main-content">
+        @Body
+    </main>
+</div>
+
+<div id="blazor-error-ui">
+    エラーが発生しました。
+    <a href="" class="reload">再読み込み</a>
+    <a class="dismiss">🗙</a>
+</div>
+
+@code {
+    private bool isMenuOpen = false;
+    private void ToggleMenu() => isMenuOpen = !isMenuOpen;
+    private void CloseMenu() => isMenuOpen = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                // 1. まずローカルキャッシュから即座にテーマを適用（ちらつき防止）
+                await JS.InvokeVoidAsync("eval", @"
+                    const cached = localStorage.getItem('qol_theme');
+                    if (cached) document.documentElement.setAttribute('data-theme', cached);
+                ");
+
+                // 2. DBから最新のテーマ設定を取得して同期
+                var setting = await SettingsService.GetSettingsAsync();
+                if (!string.IsNullOrWhiteSpace(setting.Theme))
+                {
+                    await JS.InvokeVoidAsync("eval", $@"
+                        document.documentElement.setAttribute('data-theme', '{setting.Theme}');
+                        localStorage.setItem('qol_theme', '{setting.Theme}');
+                    ");
+                }
+            }
+            catch { }
+        }
+    }
+}

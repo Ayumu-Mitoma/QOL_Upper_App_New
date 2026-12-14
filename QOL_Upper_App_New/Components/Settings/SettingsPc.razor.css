@@ -1,0 +1,347 @@
+/* CSS for SettingsPc component */
+/* 画面中央にまとまりとして配置し、左にサイドメニューを添える */
+.pc-settings-center {
+    width: 100%;
+    max-width: 840px;
+    margin: 12px auto 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
+}
+
+.side-menu-card {
+    width: 185px;
+    flex-shrink: 0;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-soft);
+    padding: 14px 10px;
+    position: sticky;
+    top: 76px;
+}
+
+.menu-caption {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-sub);
+    padding: 0 10px 8px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.menu-btn {
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    border: none;
+    border-radius: var(--radius-btn);
+    background: transparent;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--text-main);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+    .menu-btn:hover {
+        background-color: var(--bg-base);
+    }
+
+    .menu-btn.active {
+        background-color: var(--accent-soft);
+        color: var(--accent-color);
+    }
+
+/* 中央のメイン設定カード */
+.main-setting-card {
+    flex: 1;
+    min-width: 0;
+    min-height: 360px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-soft);
+    padding: 24px;
+}
+
+.section-head {
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+    .section-head h3 {
+        margin: 0 0 4px;
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: var(--accent-color);
+    }
+
+.section-desc {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-sub);
+}
+
+/* 全般：テーマ選択 */
+.setting-block {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.setting-label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+    .setting-label strong {
+        font-size: 0.96rem;
+        color: var(--text-main);
+    }
+
+    .setting-label span {
+        font-size: 0.84rem;
+        color: var(--text-sub);
+    }
+
+.theme-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+
+.theme-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background-color: var(--bg-base);
+    border: 2px solid var(--border-soft);
+    border-radius: var(--radius-btn);
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--text-main);
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+
+    .theme-chip:hover:not(:disabled) {
+        background-color: var(--bg-card);
+    }
+
+    .theme-chip.selected {
+        border-color: var(--accent-color);
+        background-color: var(--accent-soft);
+        color: var(--accent-color);
+    }
+
+.color-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.theme-name {
+    flex: 1;
+    text-align: left;
+}
+
+.check-mark {
+    font-size: 0.74rem;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background-color: var(--accent-color);
+    color: #fff;
+}
+
+/* 家計簿：種別タブ */
+.type-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    background-color: var(--bg-base);
+    padding: 4px;
+    border-radius: var(--radius-btn);
+    margin-bottom: 14px;
+}
+
+.type-tab {
+    padding: 8px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-sub);
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+    .type-tab.active {
+        background-color: var(--bg-card);
+        color: var(--accent-color);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+.add-category-box {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.cat-input {
+    flex: 1;
+    padding: 9px 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-btn);
+    font-size: 0.95rem;
+    background-color: var(--bg-card);
+    color: var(--text-main);
+    min-width: 0;
+}
+
+    .cat-input:focus {
+        outline: none;
+        border-color: var(--accent-color);
+        box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+.add-cat-btn {
+    padding: 9px 18px;
+    background-color: var(--accent-color);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-btn);
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+    .add-cat-btn:hover:not(:disabled) {
+        background-color: var(--accent-hover);
+    }
+
+    .add-cat-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+.empty-text {
+    text-align: center;
+    padding: 24px 0;
+    color: var(--text-sub);
+    font-size: 0.9rem;
+}
+
+.category-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.category-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    background-color: var(--bg-base);
+    border-radius: var(--radius-btn);
+    gap: 8px;
+}
+
+.cat-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.order-num {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-sub);
+    flex-shrink: 0;
+}
+
+.cat-name {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.lock-badge {
+    font-size: 0.72rem;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background-color: var(--accent-soft);
+    color: var(--accent-color);
+    font-weight: 600;
+}
+
+.cat-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.move-btn {
+    width: 32px;
+    height: 30px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    color: var(--text-main);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+    .move-btn:hover:not(:disabled) {
+        border-color: var(--accent-color);
+        color: var(--accent-color);
+    }
+
+    .move-btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+    }
+
+.del-btn {
+    height: 30px;
+    padding: 0 10px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    color: var(--text-sub);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+    .del-btn:hover:not(:disabled) {
+        border-color: var(--expense-color);
+        color: var(--expense-color);
+    }

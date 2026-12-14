@@ -1,0 +1,135 @@
+/* CSS for TransactionModal component */
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 16px;
+}
+
+.modal-card {
+    background: var(--bg-card);
+    width: 100%;
+    max-width: 420px;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-soft);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
+    overflow: hidden;
+    animation: popIn 0.15s ease-out;
+}
+
+@keyframes popIn {
+    from {
+        transform: scale(0.96);
+        opacity: 0;
+    }
+
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-soft);
+    background-color: var(--bg-base);
+}
+
+    .modal-header h3 {
+        margin: 0;
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: var(--text-main);
+    }
+
+.close-btn {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    line-height: 1;
+    color: var(--text-sub);
+    cursor: pointer;
+    padding: 0 4px;
+}
+
+    .close-btn:hover {
+        color: var(--text-main);
+    }
+
+.modal-body {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+    .form-group label {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--text-sub);
+    }
+
+.req {
+    color: var(--expense-color);
+}
+
+.form-control {
+    padding: 10px 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-btn);
+    font-size: 1rem;
+    width: 100%;
+    background-color: var(--bg-card);
+    color: var(--text-main);
+}
+
+    .form-control:focus {
+        outline: none;
+        border-color: var(--accent-color);
+        box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+.amount-input {
+    font-weight: 700;
+    font-size: 1.15rem;
+}
+
+.modal-footer {
+    padding: 14px 18px;
+    border-top: 1px solid var(--border-soft);
+}
+
+.submit-btn {
+    width: 100%;
+    padding: 12px;
+    background-color: var(--accent-color);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-btn);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+    .submit-btn:hover:not(:disabled) {
+        background-color: var(--accent-hover);
+    }
+
+    .submit-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
